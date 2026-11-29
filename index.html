@@ -4,107 +4,141 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>Guia de Plantas em RA – Johnes Nunes</title>
-
-  <!-- A-Frame (motor 3D) + MindAR (rastreamento de imagens / Realidade Aumentada) -->
-  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
-    #barra {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-      padding: 12px 16px; background: rgba(27, 94, 32, .92); color: #fff;
-      font-size: 18px; font-weight: 700; text-align: center;
-    }
-    #status {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
-      padding: 10px 18px; border-radius: 24px; background: rgba(0, 0, 0, .7); color: #fff;
-      font-size: 16px; white-space: nowrap; transition: background .3s;
-    }
-    #status.ok { background: rgba(46, 125, 50, .95); }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+    video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #barra { position: fixed; top: 0; left: 0; right: 0; z-index: 5; padding: 12px; text-align: center;
+             background: rgba(27, 94, 32, .92); color: #fff; font-size: 18px; font-weight: 700; }
+    /* mira no centro da tela */
+    #mira { position: fixed; z-index: 4; left: 50%; top: 45%; width: 62vw; height: 62vw; max-width: 340px; max-height: 340px;
+            transform: translate(-50%, -50%); border: 3px dashed rgba(255,255,255,.85); border-radius: 18px;
+            box-shadow: 0 0 0 9999px rgba(0,0,0,.18); transition: border-color .3s; }
+    #mira.analisando { border-color: #ffd54f; animation: pulsar 1s infinite; }
+    @keyframes pulsar { 50% { transform: translate(-50%, -50%) scale(1.04); } }
+    #botao { position: fixed; z-index: 5; left: 50%; bottom: 28px; transform: translateX(-50%);
+             padding: 16px 28px; border: 0; border-radius: 40px; background: #2e7d32; color: #fff;
+             font-size: 18px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+    #botao:disabled { background: #757575; }
+    #dica { position: fixed; z-index: 5; left: 0; right: 0; bottom: 96px; text-align: center; color: #fff;
+            font-size: 15px; text-shadow: 0 1px 4px #000; padding: 0 16px; }
+    /* painel de informações sobreposto à câmera (Realidade Aumentada) */
+    #painel { position: fixed; z-index: 6; left: 50%; top: 52%; width: 92vw; max-width: 520px;
+              transform: translate(-50%, -50%) scale(.2); opacity: 0; pointer-events: none;
+              transition: transform .45s cubic-bezier(.34,1.56,.64,1), opacity .3s; }
+    #painel.ativo { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
+    #painel img { width: 100%; display: block; filter: drop-shadow(0 6px 16px rgba(0,0,0,.5)); }
+    .cartao { background: rgba(255,255,255,.95); border: 6px solid #2e7d32; border-radius: 20px; overflow: hidden; }
+    .cartao h2 { margin: 0; padding: 14px 18px 4px; background: #2e7d32; color: #fff; font-size: 28px; }
+    .cartao .cient { margin: 0; padding: 0 18px 12px; background: #2e7d32; color: #e8f5e9; font-style: italic; }
+    .cartao p { margin: 12px 18px; color: #333; font-size: 16px; }
+    #confianca { margin-top: 8px; text-align: center; color: #fff; font-size: 15px; text-shadow: 0 1px 4px #000; }
   </style>
 </head>
 <body>
+  <video id="camera" autoplay playsinline muted></video>
   <div id="barra">🌱 Guia de Plantas em RA</div>
-  <div id="status">Aponte a câmera para o cartão de uma planta</div>
-
-  <!-- imageTargetSrc: arquivo gerado no compilador do MindAR a partir das fotos das plantas -->
-  <a-scene
-    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 1"
-    color-space="sRGB"
-    renderer="colorManagement: true"
-    vr-mode-ui="enabled: false"
-    device-orientation-permission-ui="enabled: false">
-
-    <a-assets>
-      <img id="p-erva-doce" src="paineis/erva-doce.png" crossorigin="anonymous">
-      <img id="p-bromelia" src="paineis/bromelia.png" crossorigin="anonymous">
-      <img id="p-orquidea" src="paineis/orquidea.png" crossorigin="anonymous">
-      <img id="p-hortela" src="paineis/hortela.png" crossorigin="anonymous">
-      <img id="p-jade" src="paineis/jade.png" crossorigin="anonymous">
-    </a-assets>
-
-    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-
-    <!-- Um alvo por planta: targetIndex = ordem das fotos enviadas ao compilador do MindAR.
-         O painel (filho) só aparece quando a foto daquela planta é reconhecida pela câmera. -->
-    <!-- 0: Erva-doce -->
-    <a-entity mindar-image-target="targetIndex: 0" data-nome="Erva-doce">
-      <a-plane src="#p-erva-doce" width="0.9" height="0.684" position="0 0 0.05"
-        material="transparent: true; side: double"
-        animation__entrada="property: scale; from: 0.1 0.1 0.1; to: 1 1 1; dur: 450; easing: easeOutBack; startEvents: aparecer"
-        animation__flutuar="property: position; from: 0 0 0.05; to: 0 0.03 0.05; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-      </a-plane>
-    </a-entity>
-    <!-- 1: Bromélia -->
-    <a-entity mindar-image-target="targetIndex: 1" data-nome="Bromélia">
-      <a-plane src="#p-bromelia" width="0.9" height="0.684" position="0 0 0.05"
-        material="transparent: true; side: double"
-        animation__entrada="property: scale; from: 0.1 0.1 0.1; to: 1 1 1; dur: 450; easing: easeOutBack; startEvents: aparecer"
-        animation__flutuar="property: position; from: 0 0 0.05; to: 0 0.03 0.05; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-      </a-plane>
-    </a-entity>
-    <!-- 2: Orquídea -->
-    <a-entity mindar-image-target="targetIndex: 2" data-nome="Orquídea">
-      <a-plane src="#p-orquidea" width="0.9" height="0.684" position="0 0 0.05"
-        material="transparent: true; side: double"
-        animation__entrada="property: scale; from: 0.1 0.1 0.1; to: 1 1 1; dur: 450; easing: easeOutBack; startEvents: aparecer"
-        animation__flutuar="property: position; from: 0 0 0.05; to: 0 0.03 0.05; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-      </a-plane>
-    </a-entity>
-    <!-- 3: Hortelã -->
-    <a-entity mindar-image-target="targetIndex: 3" data-nome="Hortelã">
-      <a-plane src="#p-hortela" width="0.9" height="0.684" position="0 0 0.05"
-        material="transparent: true; side: double"
-        animation__entrada="property: scale; from: 0.1 0.1 0.1; to: 1 1 1; dur: 450; easing: easeOutBack; startEvents: aparecer"
-        animation__flutuar="property: position; from: 0 0 0.05; to: 0 0.03 0.05; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-      </a-plane>
-    </a-entity>
-    <!-- 4: Jade -->
-    <a-entity mindar-image-target="targetIndex: 4" data-nome="Jade">
-      <a-plane src="#p-jade" width="0.9" height="0.684" position="0 0 0.05"
-        material="transparent: true; side: double"
-        animation__entrada="property: scale; from: 0.1 0.1 0.1; to: 1 1 1; dur: 450; easing: easeOutBack; startEvents: aparecer"
-        animation__flutuar="property: position; from: 0 0 0.05; to: 0 0.03 0.05; dir: alternate; loop: true; dur: 1500; easing: easeInOutSine">
-      </a-plane>
-    </a-entity>
-  </a-scene>
+  <div id="mira"></div>
+  <div id="painel"><div id="conteudo"></div><div id="confianca"></div></div>
+  <div id="dica">Enquadre uma folha ou flor dentro da moldura</div>
+  <button id="botao">📷 Identificar planta</button>
 
   <script>
-    // Atualiza a barra de status e anima o painel quando uma planta é reconhecida
-    const status = document.querySelector('#status');
-    document.querySelectorAll('[mindar-image-target]').forEach((alvo) => {
-      const nome = alvo.dataset.nome;
-      const painel = alvo.querySelector('a-plane');
-      alvo.addEventListener('targetFound', () => {
-        painel.emit('aparecer');
-        status.textContent = `✔ Planta reconhecida: ${nome}`;
-        status.classList.add('ok');
-      });
-      alvo.addEventListener('targetLost', () => {
-        status.textContent = 'Aponte a câmera para o cartão de uma planta';
-        status.classList.remove('ok');
-      });
+    // ===== CONFIGURAÇÃO =====
+    // Chave da API Pl@ntNet (https://my.plantnet.org). Restrinja-a ao domínio do GitHub Pages.
+    const PLANTNET_KEY = 'COLE_SUA_CHAVE_AQUI';
+    const API = `https://my-api.plantnet.org/v2/identify/all?api-key=${PLANTNET_KEY}&lang=pt&nb-results=3`;
+
+    // Plantas da casa com painel próprio: reconhecidas pelo gênero ou pela família devolvidos pela IA
+    const PLANTAS_DA_CASA = [
+      { painel: 'erva-doce', generos: ['Foeniculum', 'Pimpinella'] },
+      { painel: 'bromelia',  familias: ['Bromeliaceae'] },
+      { painel: 'orquidea',  familias: ['Orchidaceae'] },
+      { painel: 'hortela',   generos: ['Mentha'] },
+      { painel: 'jade',      generos: ['Crassula'] }
+    ];
+
+    const video = document.querySelector('#camera');
+    const botao = document.querySelector('#botao');
+    const mira = document.querySelector('#mira');
+    const dica = document.querySelector('#dica');
+    const painel = document.querySelector('#painel');
+    const conteudo = document.querySelector('#conteudo');
+    const confianca = document.querySelector('#confianca');
+
+    // 1) Abre a câmera traseira do celular
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false })
+      .then(stream => { video.srcObject = stream; })
+      .catch(() => { dica.textContent = 'Permita o acesso à câmera para usar o app.'; });
+
+    // 2) Captura o quadro atual da câmera (área central) como imagem JPEG
+    function capturarQuadro() {
+      const lado = Math.min(video.videoWidth, video.videoHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1024;
+      canvas.getContext('2d').drawImage(video,
+        (video.videoWidth - lado) / 2, (video.videoHeight - lado) / 2, lado, lado, 0, 0, 1024, 1024);
+      return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.9));
+    }
+
+    // 3) Envia a imagem para a IA de identificação de plantas (Pl@ntNet)
+    async function identificar(imagem, orgao) {
+      const form = new FormData();
+      form.append('images', imagem, 'planta.jpg');
+      form.append('organs', orgao);
+      const r = await fetch(API, { method: 'POST', body: form });
+      if (r.status === 404) return null;               // nenhuma planta reconhecida
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }
+
+    // 4) Mostra o painel sobre a imagem da câmera
+    function mostrarPainel(html, score) {
+      conteudo.innerHTML = html;
+      confianca.textContent = score != null
+        ? `Confiança da IA: ${Math.round(score * 100)}% • toque para fechar` : 'Toque para fechar';
+      painel.classList.add('ativo');
+    }
+    painel.addEventListener('click', () => painel.classList.remove('ativo'));
+
+    botao.addEventListener('click', async () => {
+      painel.classList.remove('ativo');
+      botao.disabled = true;
+      mira.classList.add('analisando');
+      dica.textContent = 'Analisando a planta…';
+      try {
+        const imagem = await capturarQuadro();
+        let dados;
+        try { dados = await identificar(imagem, 'auto'); }
+        catch (e) { dados = await identificar(imagem, 'leaf'); }
+
+        const melhor = dados && dados.results && dados.results[0];
+        if (!melhor || melhor.score < 0.05) {
+          mostrarPainel('<div class="cartao"><h2>Não reconhecida</h2><p>Aproxime a câmera de uma folha ou flor e tente de novo.</p></div>');
+        } else {
+          const sp = melhor.species;
+          const genero = sp.genus.scientificNameWithoutAuthor;
+          const familia = sp.family.scientificNameWithoutAuthor;
+          const daCasa = PLANTAS_DA_CASA.find(p =>
+            (p.generos || []).includes(genero) || (p.familias || []).includes(familia));
+          if (daCasa) {
+            // Planta conhecida: mostra o painel de cuidados
+            mostrarPainel(`<img src="paineis/${daCasa.painel}.png" alt="${daCasa.painel}">`, melhor.score);
+          } else {
+            // Outra espécie: mostra o que a IA identificou
+            const nomes = (sp.commonNames || []).slice(0, 3).join(', ');
+            mostrarPainel(`<div class="cartao"><h2>${nomes ? nomes.split(',')[0] : sp.scientificNameWithoutAuthor}</h2>
+              <p class="cient">${sp.scientificNameWithoutAuthor}</p>
+              <p><b>Família:</b> ${familia}</p><p><b>Nomes populares:</b> ${nomes || 'não cadastrados'}</p>
+              <p>Esta planta ainda não tem guia de cuidados no app.</p></div>`, melhor.score);
+          }
+        }
+        dica.textContent = 'Enquadre uma folha ou flor dentro da moldura';
+      } catch (e) {
+        dica.textContent = 'Erro ao consultar a IA (' + e.message + '). Verifique a internet e tente de novo.';
+      } finally {
+        botao.disabled = false;
+        mira.classList.remove('analisando');
+      }
     });
   </script>
 </body>
